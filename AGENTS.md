@@ -22,3 +22,7 @@ Modules are deep modules: see [app/modules/README.md](./app/modules/README.md) b
 ### Issue tracker
 
 Issues and PRDs live as GitHub issues on your own copy of this repo (the `origin` remote), never on `ai-hero-dev/cohort-005-project`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+# Language
+
+write using ASD-STE100
