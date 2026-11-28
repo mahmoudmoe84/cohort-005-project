@@ -1,0 +1,22 @@
+#!/bin/sh
+# Enabled by `npm install` (the `prepare` script sets core.hooksPath).
+# Checks only the files staged for this commit.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+status=0
+
+# Prettier: formatting rules live in .prettierrc.
+echo "$staged" | tr '\n' '\0' |
+  xargs -0 npx --no-install prettier --check --ignore-unknown --log-level warn ||
+  {
+    echo "Formatting failed. Fix with: npx prettier --write <file>, then re-stage." >&2
+    status=1
+  }
+
+# File size: no file over 5000 tokens (bytes / 4).
+echo "$staged" | tr '\n' '\0' |
+  xargs -0 npx --no-install tsx scripts/check-file-size.ts || status=1
+
+exit $status

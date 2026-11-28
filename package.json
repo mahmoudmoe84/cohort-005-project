@@ -23,7 +23,10 @@
     "db:migrate": "drizzle-kit migrate",
     "loc": "git ls-files | grep -vE '(lock|.db|_snapshot.json)' | xargs wc -l",
     "lint:boundaries": "depcruise app",
-    "check": "npm run typecheck && npm run lint:boundaries && npm run test"
+    "check": "npm run typecheck && npm run lint:boundaries && npm run test",
+    "format:check": "prettier --check .",
+    "lint:size": "tsx scripts/check-file-size.ts",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
