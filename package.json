@@ -25,7 +25,7 @@
     "lint:boundaries": "depcruise app",
     "check": "npm run typecheck && npm run lint:boundaries && npm run test",
     "format:check": "prettier --check .",
-    "lint:size": "tsx scripts/check-file-size.ts",
+    "lint:size": "node scripts/check-file-size.ts",
     "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {

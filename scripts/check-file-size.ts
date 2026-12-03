@@ -2,7 +2,7 @@
 // to split it. Tokens are estimated as bytes / 4: cheap, and close enough to
 // decide whether a file is too big to read in one go.
 //
-// Usage: tsx scripts/check-file-size.ts <file>...
+// Usage: node scripts/check-file-size.ts <file>...
 // Reads the STAGED content of each file (what will actually be committed).
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -69,16 +69,57 @@ export const checkFile = (path: string, bytes: number) => {
   ].join("\n");
 };
 
-const stagedBlob = (path: string) =>
-  execFileSync("git", ["show", `:${path}`], { maxBuffer: 1 << 30 });
+// The hook has a 3-second budget, so use a fixed number of git calls, not
+// one for each file.
+const git = (args: string[], input?: string) =>
+  execFileSync("git", args, { input, maxBuffer: 1 << 30 }).toString();
 
-const isBinary = (content: Buffer) => content.subarray(0, 8000).includes(0);
+const nulFields = (output: string) => output.split("\0").filter(Boolean);
+
+// Staged files that git sees as binary show "-" for line counts.
+const stagedBinaryPaths = (paths: string[]) =>
+  new Set(
+    nulFields(
+      git([
+        "diff",
+        "--cached",
+        "--numstat",
+        "--no-renames",
+        "-z",
+        "--",
+        ...paths,
+      ])
+    )
+      .filter((line) => line.startsWith("-\t-\t"))
+      .map((line) => line.slice(4))
+  );
+
+// Path -> size in bytes of the staged blob.
+const stagedSizes = (paths: string[]) => {
+  const entries = nulFields(git(["ls-files", "-s", "-z", "--", ...paths])).map(
+    (line) => {
+      const [meta, path] = line.split("\t");
+      return { path, blob: meta.split(" ")[1] };
+    }
+  );
+  const sizes = git(
+    ["cat-file", "--batch-check=%(objectsize)"],
+    entries.map((entry) => entry.blob).join("\n") + "\n"
+  )
+    .trim()
+    .split("\n");
+  return entries.map((entry, index) => ({
+    path: entry.path,
+    bytes: Number(sizes[index]),
+  }));
+};
 
 const main = (paths: string[]) => {
-  const failures = paths.flatMap((path) => {
-    const content = stagedBlob(path);
-    if (isBinary(content)) return [];
-    const failure = checkFile(path, content.length);
+  if (paths.length === 0) return;
+  const binary = stagedBinaryPaths(paths);
+  const failures = stagedSizes(paths).flatMap(({ path, bytes }) => {
+    if (binary.has(path)) return [];
+    const failure = checkFile(path, bytes);
     return failure ? [failure] : [];
   });
   if (failures.length === 0) return;
