@@ -1,26 +1,77 @@
 #!/bin/sh
 # Enabled by `npm install` (the `prepare` script sets core.hooksPath).
-# Checks only the files staged for this commit.
 #
-# Budget: 3 seconds. Call binaries directly: `npx` adds ~0.5 s and `tsx`
-# adds ~1 s of startup. Slower checks belong in `npm run check` or CI.
+# Budget: 3 seconds. The checks run in parallel, so the slowest one sets the
+# time. Call binaries directly: `npx` adds ~0.5 s and `tsx` adds ~1 s of
+# startup. Tests are not here: they grow with the code base. They run in
+# `npm run check` and CI.
+#
+# Format and file size read the staged files. Types and boundaries read the
+# working tree, so unstaged changes can make them pass or fail.
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
-status=0
+code=$(echo "$staged" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs)$')
+app_code=$(echo "$code" | grep '^app/')
 
-# Prettier: formatting rules live in .prettierrc.
-echo "$staged" | tr '\n' '\0' |
-  xargs -0 node_modules/.bin/prettier --check --ignore-unknown --log-level warn ||
-  {
-    echo "Formatting failed. Fix with: npx prettier --write <file>, then re-stage." >&2
-    status=1
-  }
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+# run <name> <command...>: start a check in the background; keep its output
+# and exit code in $logs.
+run() {
+  name=$1
+  shift
+  { "$@" >"$logs/$name.out" 2>&1; echo $? >"$logs/$name.code"; } &
+}
+
+format() {
+  echo "$staged" | tr '\n' '\0' |
+    xargs -0 node_modules/.bin/oxfmt --check --no-error-on-unmatched-pattern ||
+    {
+      echo "Fix with: npm run format -- <file>, then re-stage."
+      return 1
+    }
+}
 
 # File size: no file over 5000 tokens (bytes / 4).
 # Plain `node` runs TypeScript directly (Node 22.18 or later).
-echo "$staged" | tr '\n' '\0' |
-  xargs -0 node scripts/check-file-size.ts || status=1
+size() {
+  echo "$staged" | tr '\n' '\0' | xargs -0 node scripts/check-file-size.ts
+}
 
+# TypeScript 7, incremental: ~0.4 s when no exported type changed, 2-3 s
+# when one did. Four checker threads leave CPU for the other checks.
+# Route types (1.5 s) are made again only when the routes change.
+types() {
+  if [ ! -d .react-router/types ] || echo "$staged" | grep -qx 'app/routes.ts'; then
+    node_modules/.bin/react-router typegen >/dev/null || return 1
+  fi
+  node_modules/typescript-7/bin/tsc --incremental --checkers 4 \
+    --tsBuildInfoFile node_modules/.cache/tsc-7.tsbuildinfo
+}
+
+boundaries() {
+  echo "$app_code" | tr '\n' '\0' | xargs -0 node scripts/check-boundaries.ts
+}
+
+run format format
+run size size
+[ -n "$code" ] && run types types
+[ -n "$app_code" ] && run boundaries boundaries
+wait
+
+status=0
+for name in format size types boundaries; do
+  [ -f "$logs/$name.code" ] || continue
+  if [ "$(cat "$logs/$name.code")" != 0 ]; then
+    echo "✗ pre-commit: $name" >&2
+    cat "$logs/$name.out" >&2
+    status=1
+  fi
+done
+
+[ $status = 0 ] ||
+  echo "Fix the problems above. Do not bypass this hook with --no-verify." >&2
 exit $status
