@@ -39,13 +39,12 @@ import {
 import {
   computeResult,
   getBestAttempt,
+  getLessonQuiz,
   getQuizByLessonId,
   getQuizWithQuestions,
 } from "~/modules/lesson-page/quiz.server";
 import { LockedLesson } from "~/components/lesson-locked";
 import { FullLesson } from "~/components/lesson-full";
-import { quizzes } from "~/db/schema";
-import { eq } from "drizzle-orm";
 import { Button } from "~/components/ui/button";
 import { AlertTriangle } from "lucide-react";
 import { renderMarkdown } from "~/lib/markdown.server";
@@ -435,8 +434,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     }
     // Scope the quiz to this lesson so a quiz elsewhere can't be reached by
     // posting its id to this route.
-    const quiz = db.select().from(quizzes).where(eq(quizzes.id, quizId)).get();
-    if (!quiz || quiz.lessonId !== lessonId) {
+    if (!getLessonQuiz(lessonId, quizId)) {
       throw data("Quiz not found", { status: 404 });
     }
 

@@ -3,6 +3,7 @@ import { freshLessonFixture, twoQuestionQuiz } from "./fixtures";
 import {
   computeResult,
   getBestAttempt,
+  getLessonQuiz,
   getQuizByLessonId,
   getQuizWithQuestions,
 } from "../quiz.server";
@@ -27,6 +28,12 @@ describe("quiz lookup", () => {
       q.choice.id,
     ]);
     expect(quiz?.questions[0].options).toHaveLength(2);
+  });
+
+  it("finds a quiz by id only on its own lesson", () => {
+    expect(getLessonQuiz(fx.first.id, q.quiz.id)?.id).toBe(q.quiz.id);
+    expect(getLessonQuiz(fx.second.id, q.quiz.id)).toBeUndefined();
+    expect(getLessonQuiz(fx.first.id, 9999)).toBeUndefined();
   });
 
   it("has no quiz for an unknown id", () => {
