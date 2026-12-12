@@ -6,7 +6,7 @@ import { Card, CardContent } from "~/components/ui/card";
 import { Textarea } from "~/components/ui/textarea";
 import { MAX_NOTE_LENGTH } from "~/lib/notes";
 import { cn, formatRelativeTime } from "~/lib/utils";
-import { noteEditorState } from "~/modules/note-editor";
+import { noteEditorState, type NoteEditorState } from "~/modules/note-editor";
 
 export type SavedNote = { body: string; updatedAt: string } | null;
 
@@ -42,7 +42,7 @@ export function LessonNote({ note }: { note: SavedNote }) {
             <Button type="submit" size="sm" disabled={!state.canSave}>
               {saving ? "Saving..." : "Save note"}
             </Button>
-            <NoteStatus error={error} unsaved={state.unsaved} note={note} />
+            <NoteStatus error={error} state={state} note={note} />
             <span
               className={cn(
                 "ml-auto text-xs",
@@ -60,15 +60,31 @@ export function LessonNote({ note }: { note: SavedNote }) {
 
 function NoteStatus({
   error,
-  unsaved,
+  state,
   note,
 }: {
   error: string | undefined;
-  unsaved: boolean;
+  state: NoteEditorState;
   note: SavedNote;
 }) {
   if (error) return <span className="text-sm text-destructive">{error}</span>;
-  if (unsaved && note) {
+  // Save is disabled in these two cases; say why instead of leaving it greyed.
+  if (state.tooLong) {
+    return (
+      <span className="text-xs text-destructive">
+        Shorten your note to {MAX_NOTE_LENGTH.toLocaleString()} characters to
+        save it
+      </span>
+    );
+  }
+  if (state.unsaved && state.length === 0) {
+    return (
+      <span className="text-xs text-muted-foreground">
+        A note can&apos;t be empty
+      </span>
+    );
+  }
+  if (state.unsaved && note) {
     return (
       <span className="text-xs text-muted-foreground">Unsaved changes</span>
     );
